@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tick.schema.json",
+  "title": "Canonical tick",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["symbol","exchange","timeframe","open_time","open","high","low","close","volume","is_closed","event_time_ms"],
+  "properties": {
+    "symbol": {"type":"string","pattern":"^[A-Z0-9]+$"},
+    "exchange": {"enum":["BINANCE","NSE","BSE"]},
+    "timeframe": {"enum":["1s","1m","5m","15m","1h","4h"]},
+    "open_time": {"type":"integer","minimum":0},
+    "open": {"type":"string","pattern":"^[0-9]+([.][0-9]+)?$"},
+    "high": {"type":"string","pattern":"^[0-9]+([.][0-9]+)?$"},
+    "low": {"type":"string","pattern":"^[0-9]+([.][0-9]+)?$"},
+    "close": {"type":"string","pattern":"^[0-9]+([.][0-9]+)?$"},
+    "volume": {"type":"string","pattern":"^[0-9]+([.][0-9]+)?$"},
+    "is_closed": {"type":"boolean"},
+    "event_time_ms": {"type":"integer","minimum":0}
+  }
+}

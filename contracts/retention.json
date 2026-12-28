@@ -1,0 +1,6 @@
+{
+  "retention_hours": 24,
+  "stored_timeframes": ["1m", "5m", "15m", "1h", "4h"],
+  "ring_1s_size": 3600,
+  "purge_batch_size": 5000
+}

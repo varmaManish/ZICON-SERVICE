@@ -1,0 +1,27 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Poller: ingestor",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "poller.ingestor",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}\\.env",
+      "justMyCode": true,
+      "presentation": { "hidden": true }
+    },
+    {
+      "name": "Poller: ws-gateway :8400",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "poller.gateway",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}\\.env",
+      "justMyCode": true,
+      "presentation": { "hidden": true }
+    }
+  ]
+}
