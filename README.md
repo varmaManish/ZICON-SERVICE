@@ -1,69 +1,72 @@
 # Zicon Service
 
-The live-data part of **Zicon**, a crypto charting terminal. It contains two programs:
+Market-data service for **Zicon**, a live crypto charting terminal.
 
-- **Ingestor** reads candles and prices from Binance, stores closed candles in Postgres and keeps the live bar in Redis.
-- **Live gateway** is the WebSocket server the browser connects to for real-time updates. It does not touch the database.
+> This page describes the technical architecture of Zicon for public readers. It does not cover deployment, credentials or internal configuration.
 
-Zicon is three repositories that run side by side:
+## The three repositories
 
-| Repo | What it does |
+| Repo | Role |
 |---|---|
-| [ZICON-API](https://github.com/varmaManish/ZICON-API) | Django REST API, accounts, saved layouts, admin, and the Postgres and Redis setup |
-| **ZICON-SERVICE** (this one) | Ingestor and live WebSocket gateway |
-| [ZICON-WEB](https://github.com/varmaManish/ZICON-WEB) | Angular web app |
+| [ZICON-API](https://github.com/varmaManish/ZICON-API) | REST API: accounts, saved layouts and drawings, price history, plan limits, administration |
+| [ZICON-SERVICE](https://github.com/varmaManish/ZICON-SERVICE) | Market data: the ingestor and the live WebSocket gateway |
+| [ZICON-WEB](https://github.com/varmaManish/ZICON-WEB) | Web app: landing page, charting terminal, account pages, admin |
 
-## What you need
+## System overview
 
-- Python 3.11 or newer
-- Postgres and Redis running. The easiest way is the Docker file in the API repo (`dev\compose.yml`). Complete the API repo's setup first so the database tables and the `poller_rw` database user exist.
-
-## Ports
-
-| Port | Used by |
-|---|---|
-| 8400 | live gateway |
-
-## Setup
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-copy .env.example .env
+```
+ Binance (REST + WebSocket)
+          |
+          v
+ +----------------------+   closed candles    +----------------+
+ |  ZICON-SERVICE       | ------------------> |  PostgreSQL    |
+ |  ingestor            |                     +----------------+
+ |                      |   live bar, quotes  +----------------+
+ |                      | ------------------> |  Redis         |
+ +----------------------+                     +----------------+
+          |                                          |
+          | price ticks (pub/sub)                    | tickets, limits
+          v                                          |
+ +----------------------+   WebSocket         +------+---------+
+ |  ZICON-SERVICE       | ------------------> |                |
+ |  live gateway        | <------------------ |   ZICON-WEB    |
+ +----------------------+   subscribe         |   (browser)    |
+                                              |                |
+ +----------------------+   HTTPS + JWT       |                |
+ |  ZICON-API           | <------------------ |                |
+ |  REST + background   | ------------------> |                |
+ |  jobs                |   history, account  +----------------+
+ +----------------------+   layouts, drawings
 ```
 
-Edit `.env`:
+## Design decisions
 
-| Setting | Purpose |
-|---|---|
-| `REDIS_URL` | Redis connection |
-| `POLLER_DATABASE_URL` | Postgres connection for the restricted `poller_rw` user |
-| `BINANCE_REST_URL`, `BINANCE_WS_URL` | Binance endpoints. If Binance is blocked in your country, use `https://data-api.binance.vision` and `wss://data-stream.binance.vision` |
+- **Live prices bypass the API.** Ticks go from the ingestor through Redis to the gateway and straight to the browser. The API serves history and account data, so a busy API cannot slow the live chart.
+- **Open candles live in Redis, closed candles in Postgres.** A candle is written to the database about a second after it closes, with an upsert so repeats are harmless. If the ingestor stops, it backfills the gap from the exchange on restart.
+- **One ingestor leads at a time.** A leader lock in Redis lets a standby take over without duplicating writes.
+- **A rolling 24-hour window.** The database stays small. A scheduled job clears older candles in batches.
+- **Single-use WebSocket tickets.** The browser asks the API for a short-lived ticket and presents it to the gateway once. The gateway never calls the API or the database.
+- **Plan limits are enforced on the server.** Timeframes, drawings, indicators and live streams are limited by plan in the API and the gateway, not only in the interface.
+- **Per-account data isolation.** Each account's private data (watchlists, layouts, drawings) is kept separate from every other account's.
+- **Charting only.** Zicon does not place orders or connect to a broker. Market data comes from Binance and may be delayed. Nothing here is financial advice.
 
-## Run
+## This repository: the service
 
-Both programs read their settings from environment variables, so load `.env` first. In PowerShell:
+**Stack:** Python, asyncio, WebSockets, asyncpg, Redis, PostgreSQL.
 
-```powershell
-Get-Content .env | ForEach-Object { if ($_ -match '^\s*([^#=]+)=(.*)$') { Set-Item "env:$($Matches[1].Trim())" $Matches[2].Trim() } }
+It contains two programs.
 
-.\.venv\Scripts\python.exe -m poller.ingestor     # terminal 1
-.\.venv\Scripts\python.exe -m poller.gateway      # terminal 2 (load .env there too)
-```
+**Ingestor**
 
-When the ingestor is ready you will see `ws connected`. On start it downloads the last 24 hours of candles. It also fills in any older hours that are missing, so the history is complete after a restart.
+- Reads candles and prices from Binance over WebSocket, and history over REST.
+- Publishes every tick and keeps the current bar in Redis for the live path.
+- Buffers closed candles and writes them to PostgreSQL with an upsert.
+- Backfills the retention window on start, including any older hours that are missing, then keeps it current.
+- Takes its list of symbols from the database and reacts to changes without a restart.
+- Respects the exchange's rate limits.
 
-## How it works
+**Live gateway**
 
-- Only one ingestor runs at a time. A leader lock in Redis decides which one, so a second copy waits as standby.
-- Symbols come from the database. When an admin adds or disables a symbol in the API, the ingestor picks it up without a restart.
-- The gateway can be run more than once, because all its state is in Redis.
-
-## History window
-
-`contracts/retention.json` sets how much history is kept (24 hours). The API repo has its own copy of this file. **Keep the two files identical.**
-
-## Notes
-
-- Never commit `.env`. It is in `.gitignore`.
-- Market data comes from Binance and may be delayed. Nothing here is financial advice.
+- Accepts browser WebSocket connections, validates the single-use ticket, and enforces plan limits per connection.
+- Subscribes once per stream to Redis and fans updates out to clients, combining quick bursts so slow clients are not flooded.
+- Holds no state outside Redis, so it can run as several copies.
