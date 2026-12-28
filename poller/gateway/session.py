@@ -10,7 +10,7 @@ from poller.gateway.quota import subs_key, try_subscribe
 
 MAX_MESSAGE_BYTES = 4096
 MAX_STREAMS_PER_REQUEST = 50
-STREAM_RE = re.compile(r"^([A-Z0-9]{2,20})@(1s|1m|5m|15m|1h|4h|ticker)$")
+STREAM_RE = re.compile(r"^([A-Z0-9]{2,20})@(1s|1m|3m|5m|15m|30m|1h|2h|4h|ticker)$")
 SUBS_TTL = 90
 LIVE_FIELDS = ("open", "high", "low", "close", "volume")
 

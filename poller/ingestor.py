@@ -15,7 +15,7 @@ from poller.store import RedisStore
 
 log = logging.getLogger("ingestor")
 
-TF_SECONDS = {"1s": 1, "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400}
+TF_SECONDS = {"1s": 1, "1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "2h": 7200, "4h": 14400}
 ALL_TFS = list(TF_SECONDS)
 
 
